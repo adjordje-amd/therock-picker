@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 
+from therock_picker.shell_env import write_env_script
+
 _APP_DIR_NAME = "therock-picker"
 DEFAULT_THEROCK_PATH = str(Path.home() / "therock")
 
@@ -29,7 +31,7 @@ def _load_config() -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _save_config_key(key: str, value: str) -> None:
+def _save_config_key(key: str, value: object) -> None:
     config_file = _config_file()
     config_file.parent.mkdir(parents=True, exist_ok=True)
     data = _load_config()
@@ -50,6 +52,9 @@ def load_therock_path() -> str:
 def save_therock_path(path: str) -> None:
     """Persist `path` as the TheRock root path for future runs."""
     _save_config_key("therock_path", path.strip())
+    env_file = env_script_path()
+    if env_file.exists():
+        write_env_script(env_file, Path(path.strip()).expanduser())
 
 
 def load_channel() -> str:
@@ -64,3 +69,18 @@ def load_channel() -> str:
 def save_channel(channel: str) -> None:
     """Persist the build channel for future runs."""
     _save_config_key("channel", channel)
+
+
+def env_script_path() -> Path:
+    """Return where the generated shell env file lives."""
+    return _config_dir() / "env.sh"
+
+
+def load_shell_env_prompted() -> bool:
+    """Return True if the first-run shell setup was already offered."""
+    return _load_config().get("shell_env_prompted") is True
+
+
+def save_shell_env_prompted() -> None:
+    """Remember that the first-run shell setup was offered."""
+    _save_config_key("shell_env_prompted", True)

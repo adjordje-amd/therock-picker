@@ -40,3 +40,27 @@ class TestLoadTherockPath:
 
     def test_returns_default_when_nothing_saved(self) -> None:
         assert config.load_therock_path() == config.DEFAULT_THEROCK_PATH
+
+
+class TestShellEnvPrompted:
+    def test_defaults_to_false_then_persists(self) -> None:
+        assert config.load_shell_env_prompted() is False
+
+        config.save_shell_env_prompted()
+
+        assert config.load_shell_env_prompted() is True
+
+
+class TestSaveTherockPathRefreshesEnvScript:
+    def test_rewrites_existing_env_file(self, tmp_path: Path) -> None:
+        env_file = config.env_script_path()
+        env_file.write_text("stale")
+
+        config.save_therock_path("/opt/therock")
+
+        assert "/opt/therock/selected" in env_file.read_text()
+
+    def test_does_not_create_env_file_when_absent(self) -> None:
+        config.save_therock_path("/opt/therock")
+
+        assert not config.env_script_path().exists()

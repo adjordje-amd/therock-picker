@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+### Added
+- First run (interactive terminal) offers to add `source ~/.config/therock-picker/env.sh` to your `~/.bashrc` / `~/.zshrc` (detected from `$SHELL`), so `ROCM_PATH`, `PATH` and `LD_LIBRARY_PATH` follow the selected build. The env file is rewritten whenever the TheRock path is saved, so it tracks a changed path. Other shells get the `source` line printed. `therock-picker --setup-env` re-runs the setup.
+
 ## 0.6.0
 
 ### Added

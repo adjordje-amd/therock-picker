@@ -30,7 +30,7 @@ therock-picker
 
 ### Using the selected build
 
-Point `ROCM_PATH` at the `selected` symlink, and prepend its `bin`/`lib` to `PATH`/`LD_LIBRARY_PATH`, so ROCm tools pick up the active build. Add to your shell rc file (e.g. `~/.zshrc`):
+On first run the app offers to set this up for bash/zsh (`therock-picker --setup-env` repeats it). To do it by hand, point `ROCM_PATH` at the `selected` symlink, and prepend its `bin`/`lib` to `PATH`/`LD_LIBRARY_PATH`, so ROCm tools pick up the active build. Add to your shell rc file (e.g. `~/.zshrc`):
 
 ```bash
 export ROCM_PATH=$HOME/therock/selected
