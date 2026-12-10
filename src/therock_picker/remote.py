@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import http.client
+import io
 import json
 import re
 import shutil
@@ -12,8 +14,9 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import replace
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 
 from therock_picker.models import TheRockBuild, parse_therock_filename
 
@@ -83,6 +86,30 @@ def fetch_remote_builds(
 
     builds.sort(key=lambda build: build.mtime or 0, reverse=True)
     return builds
+
+
+def fetch_all_channels(
+    channels: Iterable[str] = tuple(CHANNEL_INDEX_URLS),
+    fetch: Callable[[str], str] = _http_get,
+) -> tuple[list[TheRockBuild], list[str]]:
+    """Fetch builds from every channel in `channels`, newest first.
+
+    Returns:
+        `(builds, errors)`; each build is tagged with its channel, and a
+        failing channel adds a "channel: reason" entry to `errors` rather
+        than aborting the others.
+    """
+    builds: list[TheRockBuild] = []
+    errors: list[str] = []
+    for channel in channels:
+        try:
+            fetched = fetch_remote_builds(fetch, CHANNEL_INDEX_URLS[channel])
+        except (OSError, ValueError) as exc:
+            errors.append(f"{channel}: {exc}")
+            continue
+        builds += [replace(build, channel=channel) for build in fetched]
+    builds.sort(key=lambda build: build.mtime or 0, reverse=True)
+    return builds, errors
 
 
 def build_url(build: TheRockBuild, index_url: str = DEFAULT_INDEX_URL) -> str:
@@ -160,7 +187,25 @@ def download_build(
     return dest_path
 
 
-def extract_build(archive_path: Path, dest_dir: Path) -> Path:
+class _ProgressReader(io.BufferedReader):
+    """File reader reporting how many bytes of the file were consumed."""
+
+    def __init__(self, path: Path, on_progress: Callable[[int, int], None]) -> None:
+        super().__init__(io.FileIO(path, "rb"))
+        self._on_progress = on_progress
+        self._total = path.stat().st_size
+
+    def read(self, size: Optional[int] = -1) -> bytes:
+        data = super().read(size)
+        self._on_progress(self.tell(), self._total)
+        return data
+
+
+def extract_build(
+    archive_path: Path,
+    dest_dir: Path,
+    on_progress: Optional[Callable[[int, int], None]] = None,
+) -> Path:
     """Extract a downloaded TheRock tarball into a version-named directory.
 
     TheRock tarballs contain a flat `bin/`, `lib/`, `share/`, ... layout
@@ -171,6 +216,8 @@ def extract_build(archive_path: Path, dest_dir: Path) -> Path:
     Args:
         archive_path: Path to the downloaded `.tar.gz` file.
         dest_dir: Directory the extraction directory is created under.
+        on_progress: Optional callback `(bytes_read, total_bytes)` over the
+            compressed archive; the tar's member count isn't known upfront.
 
     Returns:
         Path to the extracted directory.
@@ -184,7 +231,12 @@ def extract_build(archive_path: Path, dest_dir: Path) -> Path:
 
     tmp_dir = Path(tempfile.mkdtemp(dir=dest_dir, prefix=f".{extract_to.name}-"))
     try:
-        with tarfile.open(archive_path, "r:gz") as tar:
+        with contextlib.ExitStack() as stack:
+            if on_progress is None:
+                tar = stack.enter_context(tarfile.open(archive_path, "r:gz"))
+            else:
+                reader = stack.enter_context(_ProgressReader(archive_path, on_progress))
+                tar = stack.enter_context(tarfile.open(fileobj=reader, mode="r:gz"))
             # TheRock tarballs are official AMD-published builds (trusted
             # source) and contain absolute symlinks baked in from the build
             # machine; the strict `data_filter` rejects those as escaping the

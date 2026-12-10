@@ -6,7 +6,6 @@ import http.client
 import os
 import platform as platform_module
 import tarfile
-from dataclasses import replace
 from pathlib import Path
 from typing import Optional
 
@@ -44,14 +43,13 @@ from therock_picker.local import (
     update_symlink,
     versions_dir,
 )
+from therock_picker.install import install_build
 from therock_picker.models import TheRockBuild
 from therock_picker.remote import (
     CHANNEL_INDEX_URLS,
     DEFAULT_CHANNEL,
     build_url,
-    download_build,
-    extract_build,
-    fetch_remote_builds,
+    fetch_all_channels,
 )
 from therock_picker.update import current_version
 
@@ -304,21 +302,12 @@ class TheRockApp(App[None]):
     @work(thread=True)
     def _fetch_remote_builds(self) -> None:
         self.call_from_thread(self._set_status, "Fetching remote build list...")
-        builds: list[TheRockBuild] = []
-        errors: list[str] = []
-        for channel, index_url in CHANNEL_INDEX_URLS.items():
-            try:
-                fetched = fetch_remote_builds(index_url=index_url)
-            except (OSError, ValueError) as exc:
-                errors.append(f"{channel}: {exc}")
-                continue
-            builds += [replace(build, channel=channel) for build in fetched]
+        builds, errors = fetch_all_channels()
         if not builds and errors:
             self.call_from_thread(
                 self._set_status, f"Fetch failed: {'; '.join(errors)}"
             )
             return
-        builds.sort(key=lambda build: build.mtime or 0, reverse=True)
         self.call_from_thread(self._on_remote_builds_loaded, builds, errors)
 
     def _on_remote_builds_loaded(
@@ -411,52 +400,29 @@ class TheRockApp(App[None]):
         if build is None:
             self._set_status("Select a remote build to download first.")
             return
-        root = self._therock_path()
-        self._download_worker(
-            build,
-            versions_dir(root),
-            selected_link(root),
-            CHANNEL_INDEX_URLS[build.channel],
-        )
+        self._download_worker(build, self._therock_path())
 
     @work(thread=True, exclusive=True)
-    def _download_worker(
-        self, build: TheRockBuild, dest_dir: Path, symlink: Path, index_url: str
-    ) -> None:
-        self.call_from_thread(
-            self._set_status, f"Downloading {build.filename}..."
-        )
-
+    def _download_worker(self, build: TheRockBuild, root: Path) -> None:
         def on_progress(read: int, total: int) -> None:
             self.call_from_thread(self._update_progress, read, total)
 
         try:
-            archive_path = download_build(
-                build, dest_dir, index_url=index_url, on_progress=on_progress
+            extracted_path = install_build(
+                build,
+                root,
+                on_progress=on_progress,
+                on_status=lambda message: self.call_from_thread(
+                    self._set_status, message
+                ),
             )
-        except (OSError, http.client.IncompleteRead) as exc:
-            self.call_from_thread(self._set_status, f"Download failed: {exc}")
+        except (OSError, tarfile.TarError, http.client.IncompleteRead) as exc:
+            self.call_from_thread(self._set_status, f"Install failed: {exc}")
             return
 
-        self.call_from_thread(
-            self._set_status, f"Extracting {archive_path.name}..."
-        )
-        try:
-            extracted_path = extract_build(archive_path, dest_dir)
-        except (OSError, tarfile.TarError) as exc:
-            self.call_from_thread(self._set_status, f"Extraction failed: {exc}")
-            return
-
-        cleanup_warning = ""
-        try:
-            archive_path.unlink()
-        except OSError as exc:
-            cleanup_warning = f" (couldn't remove {archive_path.name}: {exc})"
-
-        link = update_symlink(extracted_path, symlink)
         self.call_from_thread(
             self._set_status,
-            f"Installed. Symlink updated: {link} -> {extracted_path}{cleanup_warning}",
+            f"Installed. Symlink updated: {selected_link(root)} -> {extracted_path}",
         )
         self.call_from_thread(self._refresh_selected_label)
 

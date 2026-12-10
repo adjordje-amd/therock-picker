@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+### Added
+- Non-interactive CLI for agents/scripts: `therock-picker --list [--channel nightly|rc|dev] [--gfx G] [--platform P] [--variant V] [--json]` prints available builds; `therock-picker --select VERSION [same filters]` downloads (unless already extracted), extracts and selects that build, printing its path. Ambiguous versions exit 2 and list the candidates; failures exit 1. Download and extraction show progress on stderr (`\r`-updated on a terminal, a line per 10% otherwise).
+
 ## 0.7.0
 
 ### Added

@@ -30,6 +30,15 @@ therock-picker
 
 ### Using the selected build
 
+### CLI (scripts / agents)
+
+```bash
+therock-picker --list --channel nightly --gfx gfx110X --platform linux --json
+therock-picker --select 7.15.0a20260815 --channel nightly --gfx gfx110X --platform linux
+```
+
+`--select` needs filters that leave exactly one build for that version (exit 2 with the candidates otherwise); progress goes to stderr and the extracted path to stdout.
+
 On first run the app offers to set this up for bash/zsh (`therock-picker --setup-env` repeats it). To do it by hand, point `ROCM_PATH` at the `selected` symlink, and prepend its `bin`/`lib` to `PATH`/`LD_LIBRARY_PATH`, so ROCm tools pick up the active build. Add to your shell rc file (e.g. `~/.zshrc`):
 
 ```bash
